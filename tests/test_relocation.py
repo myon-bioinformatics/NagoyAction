@@ -90,3 +90,19 @@ def test_missing_provider_is_not_a_pass(tmp_path, capsys):
                     "--xprobe-source", str(tmp_path / "missing.py"),
                     "--cli-args-source", str(tmp_path / "missing.py")]) == 2
     assert "nagoyaction-relocation-error/1" in capsys.readouterr().err
+
+
+def test_declared_rename_plan_passes_to_canonical_probe():
+    plan = {"scripts/tool.py": {"calculate": "probe_fn", "Worker": "ProbeClass",
+                               "instance": "probe_obj"}}
+    seen = []
+
+    def probe(root, files, *, observe, python_renames):
+        seen.append(python_renames)
+        assert files == manifest()["files"]
+        return {"status": "pass", "renamed_files": 1, "rename_rules": 3}
+
+    report = na.relocation_check(".", {**manifest(), "python_renames": plan},
+                                 probe=probe, command=None, run_bytes=None, build_env=None)
+    assert seen == [plan]
+    assert report["rename_rules"] == 3

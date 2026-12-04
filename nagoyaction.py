@@ -3658,7 +3658,7 @@ linkcheck = SimpleNamespace(links_in=links_in, classify=_link_classify, resolve=
 
 def relocation_check(root, manifest, *, probe, command, run_bytes, build_env):
     """Run a declared Python entry at both layouts using canonical vendor APIs."""
-    allowed = {"files", "entry", "args", "stdin", "cwd", "timeout"}
+    allowed = {"files", "entry", "args", "stdin", "cwd", "timeout", "python_renames"}
     if not isinstance(manifest, dict) or set(manifest) - allowed:
         raise ValueError("unknown relocation manifest keys")
     files, entry = manifest.get("files"), manifest.get("entry")
@@ -3700,7 +3700,8 @@ def relocation_check(root, manifest, *, probe, command, run_bytes, build_env):
                                  "stderr_sha256": hashlib.sha256(result.stderr).hexdigest()})
             return result.stdout
 
-    report = probe(root, files, observe=observe)
+    options = {"python_renames": manifest["python_renames"]} if "python_renames" in manifest else {}
+    report = probe(root, files, observe=observe, **options)
     return {**report, "observations": observations}
 
 

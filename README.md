@@ -390,3 +390,26 @@ not raw process output. The runner is for trusted code, not a security sandbox.
 This initial integration targets Python file entry points, not every build
 tool or all forms of environment isolation. Validate a checkout's normal
 acceptance tests separately, then stage the declared subset.
+
+#### Coordinated name mutations
+
+The same TOML relocation manifest may include explicit Python name changes:
+
+```toml
+entry = "scripts/tool.py"
+
+[files]
+"scripts/tool.py" = "talklib/probe_entry.py"
+
+[python_renames."scripts/tool.py"]
+calculate = "probe_fn"
+Worker = "ProbeClass"
+instance = "probe_obj"
+```
+
+This delegates to xprobe's relocation probe with `python_renames`; it does
+not implement another lexical rewrite engine. Use an accepted xprobe revision
+that implements the option (xprobe #112). Declared paths and known Python NAME
+references are changed only in the temporary copy; stale dynamic strings remain
+detectable. This is lexical mutation, not scope-aware refactoring. A provider
+without the requested capability fails rather than silently skipping it.
