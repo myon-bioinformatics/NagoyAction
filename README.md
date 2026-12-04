@@ -358,3 +358,35 @@ source = figure_markdown(make_figure("diagram", **pipeline_diagram_data(plan)))
 呼出側が固定SHAの ascii_artist を用意する。図生成は実行・取得をせず、
 引数・変数・パス・ログを表示しない（ステップ名自体は公開可否を確認）。
 図の上限は64手順。超過時は呼出側で明示的に分割する。
+
+### Relocation acceptance checks (RFP)
+
+```toml
+entry = "scripts/tool.py"
+args = ["@file:fixtures/input.txt"]
+cwd = "empty"
+timeout = 30
+[files]
+"scripts/tool.py" = "talklib/tool.py"
+"fixtures/input.txt" = "assets/input.txt"
+```
+
+```sh
+python -S nagoyaction.py relocation relocation.toml --root . --xprobe-source /reviewed/xprobe.py --cli-args-source /reviewed/cli_args.py
+```
+
+The manifest names every staged file and selects the original name of the Python
+entry. Each `@file:` argument resolves to the corresponding staged file.
+Use explicitly reviewed, SHA-pinned provider sources containing
+`xprobe.relocation_probe` and `cli_args.run_command_bytes` / `Command` /
+`build_env`; older provider copies fail rather than silently falling back.
+The observer uses -E -s -S, a fresh private HOME/TMP, a minimal environment,
+a bounded checked byte capture, explicit cwd (empty/workspace/entry),
+and identical stdin/arguments. Exact stdout bytes are the comparison
+contract; timing and absolute paths must not be part of that output.
+Exit 0 means pass; exit 1 means non-pass (including baseline failure); exit 2
+means invalid or unavailable setup. The report keeps digests and exit codes,
+not raw process output. The runner is for trusted code, not a security sandbox.
+This initial integration targets Python file entry points, not every build
+tool or all forms of environment isolation. Validate a checkout's normal
+acceptance tests separately, then stage the declared subset.
