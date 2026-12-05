@@ -160,6 +160,12 @@ def test_missing_scoped_capability_never_silently_passes():
                                     "python_rename_scopes": {"scripts/tool.py": "calculate"}},
                             probe=old_probe, command=None, run_bytes=None, build_env=None)
 
+def _fixture_cardinality(n, *, min_order, max_order):
+    # Known small test inputs only; deliberately not a second counting algorithm.
+    assert min_order == 1
+    return {(1, 2): 1, (2, 1): 2, (2, 2): 3}[n, max_order]
+
+
 def test_suite_rejects_overlapping_factor_assignments_before_execution():
     def plan(names, **kwargs):
         return {"cases": [{"id": "a+b", "factors": ["a", "b"]}]}
@@ -172,7 +178,7 @@ def test_suite_rejects_overlapping_factor_assignments_before_execution():
             "entry": "tool.py", "files": {"tool.py": "tool.py"},
             "factors": {"a": {"files": {"tool.py": "a.py"}},
                         "b": {"files": {"tool.py": "b.py"}}}},
-            planner=plan, probe=forbidden, command=None, run_bytes=None, build_env=None)
+            planner=plan, count_candidates=_fixture_cardinality, probe=forbidden, command=None, run_bytes=None, build_env=None)
 
 
 def test_suite_never_passes_missing_effective_mutation_receipt():
@@ -187,7 +193,7 @@ def test_suite_never_passes_missing_effective_mutation_receipt():
     result = na.relocation_suite(".", {
         "entry": "tool.py", "files": {"tool.py": "tool.py"},
         "factors": {"a": {"files": {"tool.py": "moved.py"}}}},
-        planner=plan, probe=probe, command=None, run_bytes=None, build_env=None)
+        planner=plan, count_candidates=_fixture_cardinality, probe=probe, command=None, run_bytes=None, build_env=None)
     assert not result["passed"] and not result["complete"]
     assert result["results"][0]["status"] == "insufficient_mutation"
     assert result["results"][0]["report"]["status"] == "pass"
@@ -234,7 +240,7 @@ def test_relocation_suite_rejects_bad_plan_inventory_before_observation(cases, c
             "entry": "tool.py", "files": {"tool.py": "tool.py"},
             "factors": {"a": {"files": {"tool.py": "a.py"}},
                         "b": {"files": {"tool.py": "b.py"}}}},
-            planner=plan, probe=forbidden, command=None, run_bytes=None, build_env=None)
+            planner=plan, count_candidates=_fixture_cardinality, probe=forbidden, command=None, run_bytes=None, build_env=None)
 
 
 def test_relocation_suite_reports_missing_ids_after_baseline_failure():
@@ -253,7 +259,7 @@ def test_relocation_suite_reports_missing_ids_after_baseline_failure():
         "entry": "tool.py", "files": {"tool.py": "tool.py"}, "max_order": 1,
         "factors": {"a": {"files": {"tool.py": "a.py"}},
                     "b": {"files": {"tool.py": "b.py"}}}},
-        planner=plan, probe=probe, command=None, run_bytes=None, build_env=None)
+        planner=plan, count_candidates=_fixture_cardinality, probe=probe, command=None, run_bytes=None, build_env=None)
     assert len(calls) == 1
     assert result["status"] == "baseline_failed" and not result["complete"]
     assert result["evidence_inventory"]["missing"] == ["b"]
@@ -287,7 +293,7 @@ def test_relocation_suite_rejects_factor_inventory_substitution(cases):
             "entry": "tool.py", "files": {"tool.py": "tool.py", "data.txt": "data.txt"},
             "factors": {"a": {"files": {"tool.py": "a.py"}},
                         "b": {"files": {"data.txt": "b.txt"}}}},
-            planner=plan, probe=forbidden, command=None, run_bytes=None, build_env=None)
+            planner=plan, count_candidates=_fixture_cardinality, probe=forbidden, command=None, run_bytes=None, build_env=None)
 
 
 @pytest.mark.parametrize("budget, order, groups, total, complete", [
@@ -315,4 +321,29 @@ def test_relocation_suite_rejects_combination_inventory_substitution(
             "max_order": order, "combination_count": budget,
             "factors": {"a": {"files": {"tool.py": "a.py"}},
                         "b": {"files": {"data.txt": "b.txt"}}}},
-            planner=plan, probe=forbidden, command=None, run_bytes=None, build_env=None)
+            planner=plan, count_candidates=_fixture_cardinality, probe=forbidden, command=None, run_bytes=None, build_env=None)
+
+@pytest.mark.parametrize("supplied", [2, 1, True, None])
+def test_suite_consumes_independent_cardinality_before_observation(supplied):
+    calls = []
+
+    def count_candidates(n, *, min_order, max_order):
+        calls.append((n, min_order, max_order))
+        return supplied
+
+    def plan(names, **kwargs):
+        return {"cases": [{"id": ident, "factors": ident.split("+")}
+                          for ident in ("a", "b", "a+b")],
+                "selected_count": 3, "candidate_total": 3, "all_candidates_selected": True}
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("invalid independent count executed an observer")
+
+    with pytest.raises(ValueError, match="plan inventory"):
+        na.relocation_suite(".", {
+            "entry": "tool.py", "files": {"tool.py": "tool.py", "data.txt": "data.txt"},
+            "factors": {"a": {"files": {"tool.py": "a.py"}},
+                        "b": {"files": {"data.txt": "b.txt"}}}},
+            planner=plan, count_candidates=count_candidates, probe=forbidden,
+            command=None, run_bytes=None, build_env=None)
+    assert calls == [(2, 1, 2)]
