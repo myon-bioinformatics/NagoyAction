@@ -3892,7 +3892,18 @@ def relocation_suite(root, manifest, *, planner, probe, command, run_bytes, buil
     # Compose every selected plan before any observer runs. A factor owns an
     # explicit edit; overlapping assignments are errors, not last-write-wins.
     prepared = []
+    singleton_ids = []
     for case in plan["cases"]:
+        group = case.get("factors") if isinstance(case, dict) else None
+        if (not isinstance(group, list) or not group
+                or any(not isinstance(name, str) or name not in factors for name in group)
+                or group != sorted(set(group))
+                or case.get("id") != "+".join(group)):
+            raise ValueError("invalid relocation plan inventory: factor identity")
+        if len(group) == 1:
+            if len(singleton_ids) != len(prepared):
+                raise ValueError("invalid relocation plan inventory: singles must precede combinations")
+            singleton_ids.append(group[0])
         candidate = {**base, "files": dict(files)}
         moves, renames, scopes, settings = {}, {}, {}, {}
         for name in case["factors"]:
@@ -3927,6 +3938,10 @@ def relocation_suite(root, manifest, *, planner, probe, command, run_bytes, buil
     expected_ids = [case["id"] for case, _ in prepared]
     # Reject invalid/duplicate plan identities before running any observer.
     reconcile_evidence_ids(expected_ids, [])
+    # A self-consistent selection count is not an independent declaration.
+    # Every declared factor must appear as a single trial before combinations.
+    if not reconcile_evidence_ids(list(factors), singleton_ids)["complete"]:
+        raise ValueError("invalid relocation plan inventory: missing single-factor trials")
     if (type(plan.get("selected_count")) is not int
             or plan["selected_count"] != len(expected_ids) or not expected_ids):
         raise ValueError("invalid selected relocation plan inventory")
