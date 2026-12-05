@@ -563,7 +563,9 @@ calculating rates. Reordering is valid; duplicates, unknown/missing IDs and
 an empty inventory cannot establish coverage. The relocation suite checks that
 all independently declared factors have a unique single-factor trial before
 combinations, and that trial IDs correspond to their canonical factor lists.
-It uses the same API to reject duplicate or empty plans before execution and expose
+It also checks the candidate-space cardinality and selected count against the
+independent factor count, maximum order and combination budget; it does not
+reimplement xprobe's seeded selection. It uses the same API to reject duplicate or empty plans before execution and expose
 `evidence_inventory` including missing IDs after an early stop.
 
 ### Role and proposition test priorities

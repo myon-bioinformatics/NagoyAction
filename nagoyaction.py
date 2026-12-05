@@ -3860,9 +3860,19 @@ def relocation_suite(root, manifest, *, planner, probe, command, run_bytes, buil
         raise ValueError("suite requires a declared identity layout")
     if not isinstance(factors, dict) or not factors:
         raise ValueError("suite requires nonempty declared factors")
+    from math import comb
+
     count = manifest.get("combination_count", 32)
+    max_order = manifest.get("max_order", 2)
     if type(count) is not int or not 0 <= count <= 64:
         raise ValueError("suite combination_count must be in 0..64")
+    if type(max_order) is not int or not 1 <= max_order <= 12 or len(factors) > 12:
+        raise ValueError("invalid relocation plan inventory: factor count or order")
+    # Independently count the declared space without enumerating or ranking cases.
+    combination_total = sum(comb(len(factors), order)
+                            for order in range(2, min(max_order, len(factors)) + 1))
+    expected_total = len(factors) + combination_total
+    expected_selected = len(factors) + min(count, combination_total)
     keys = {"files", "python_renames", "python_rename_scopes",
             "candidate_cwd", "candidate_environment"}
     for patch in factors.values():
@@ -3888,14 +3898,14 @@ def relocation_suite(root, manifest, *, planner, probe, command, run_bytes, buil
             raise ValueError("factor makes no change")
 
     plan = planner(list(factors), seed=manifest.get("seed", 0),
-                   max_order=manifest.get("max_order", 2), combination_count=count)
+                   max_order=max_order, combination_count=count)
     # Compose every selected plan before any observer runs. A factor owns an
     # explicit edit; overlapping assignments are errors, not last-write-wins.
     prepared = []
     singleton_ids = []
     for case in plan["cases"]:
         group = case.get("factors") if isinstance(case, dict) else None
-        if (not isinstance(group, list) or not group
+        if (not isinstance(group, list) or not group or len(group) > max_order
                 or any(not isinstance(name, str) or name not in factors for name in group)
                 or group != sorted(set(group))
                 or case.get("id") != "+".join(group)):
@@ -3942,8 +3952,12 @@ def relocation_suite(root, manifest, *, planner, probe, command, run_bytes, buil
     # Every declared factor must appear as a single trial before combinations.
     if not reconcile_evidence_ids(list(factors), singleton_ids)["complete"]:
         raise ValueError("invalid relocation plan inventory: missing single-factor trials")
-    if (type(plan.get("selected_count")) is not int
-            or plan["selected_count"] != len(expected_ids) or not expected_ids):
+    if (type(plan.get("candidate_total")) is not int
+            or plan["candidate_total"] != expected_total
+            or type(plan.get("selected_count")) is not int
+            or plan["selected_count"] != len(expected_ids)
+            or len(expected_ids) != expected_selected
+            or plan.get("all_candidates_selected") is not (expected_selected == expected_total)):
         raise ValueError("invalid selected relocation plan inventory")
 
     results = []

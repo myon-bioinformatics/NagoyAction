@@ -178,7 +178,7 @@ def test_suite_rejects_overlapping_factor_assignments_before_execution():
 def test_suite_never_passes_missing_effective_mutation_receipt():
     def plan(names, **kwargs):
         return {"cases": [{"id": "a", "factors": ["a"]}],
-                "all_candidates_selected": True, "selected_count": 1}
+                "all_candidates_selected": True, "selected_count": 1, "candidate_total": 1}
 
     def probe(root, files, *, observe):
         return {"status": "pass", "candidate_attempted": True,
@@ -240,7 +240,8 @@ def test_relocation_suite_rejects_bad_plan_inventory_before_observation(cases, c
 def test_relocation_suite_reports_missing_ids_after_baseline_failure():
     def plan(names, **kwargs):
         return {"cases": [{"id": name, "factors": [name]} for name in names],
-                "selected_count": len(names), "all_candidates_selected": True}
+                "selected_count": len(names), "candidate_total": len(names),
+                "all_candidates_selected": True}
 
     calls = []
 
@@ -249,7 +250,7 @@ def test_relocation_suite_reports_missing_ids_after_baseline_failure():
         return {"status": "baseline_failed"}
 
     result = na.relocation_suite(".", {
-        "entry": "tool.py", "files": {"tool.py": "tool.py"},
+        "entry": "tool.py", "files": {"tool.py": "tool.py"}, "max_order": 1,
         "factors": {"a": {"files": {"tool.py": "a.py"}},
                     "b": {"files": {"tool.py": "b.py"}}}},
         planner=plan, probe=probe, command=None, run_bytes=None, build_env=None)
@@ -284,6 +285,34 @@ def test_relocation_suite_rejects_factor_inventory_substitution(cases):
     with pytest.raises(ValueError, match="plan inventory"):
         na.relocation_suite(".", {
             "entry": "tool.py", "files": {"tool.py": "tool.py", "data.txt": "data.txt"},
+            "factors": {"a": {"files": {"tool.py": "a.py"}},
+                        "b": {"files": {"data.txt": "b.txt"}}}},
+            planner=plan, probe=forbidden, command=None, run_bytes=None, build_env=None)
+
+
+@pytest.mark.parametrize("budget, order, groups, total, complete", [
+    (1, 2, ["a", "b"], 2, True),  # falsely shrink the candidate universe
+    (1, 2, ["a", "b"], 3, False),  # omit a required selected combination
+    (1, 2, ["a", "b", "a+b"], 2, True),  # forged total
+    (1, 2, ["a", "b", "a+b"], 3, False),  # forged completeness
+    (0, 2, ["a", "b", "a+b"], 3, True),  # exceed budget
+    (1, 1, ["a", "b", "a+b"], 3, True),  # exceed declared order
+    (0, 2, ["a", "b"], True, False),  # boolean is not a count
+])
+def test_relocation_suite_rejects_combination_inventory_substitution(
+        budget, order, groups, total, complete):
+    def plan(names, **kwargs):
+        return {"cases": [{"id": ident, "factors": ident.split("+")} for ident in groups],
+                "selected_count": len(groups), "candidate_total": total,
+                "all_candidates_selected": complete}
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("invalid combination inventory executed an observer")
+
+    with pytest.raises(ValueError, match="plan inventory"):
+        na.relocation_suite(".", {
+            "entry": "tool.py", "files": {"tool.py": "tool.py", "data.txt": "data.txt"},
+            "max_order": order, "combination_count": budget,
             "factors": {"a": {"files": {"tool.py": "a.py"}},
                         "b": {"files": {"data.txt": "b.txt"}}}},
             planner=plan, probe=forbidden, command=None, run_bytes=None, build_env=None)
