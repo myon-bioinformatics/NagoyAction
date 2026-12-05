@@ -258,3 +258,32 @@ def test_relocation_suite_reports_missing_ids_after_baseline_failure():
     assert result["evidence_inventory"]["missing"] == ["b"]
     assert not result["evidence_inventory"]["complete"]
 
+
+
+@pytest.mark.parametrize("cases", [
+    # A planner can return self-consistent IDs/counts but omit a declared factor.
+    [{"id": "a", "factors": ["a"]}],
+    # A combination does not substitute for either mandatory singleton.
+    [{"id": "a+b", "factors": ["a", "b"]}],
+    [{"id": "a", "factors": ["a"]}, {"id": "b", "factors": ["a"]}],
+    [{"id": "a", "factors": ["a"]}, {"id": "b", "factors": ["b"]},
+     {"id": "alias", "factors": ["a", "b"]}],
+    [{"id": "a", "factors": []}],
+    [{"id": "a", "factors": ["undeclared"]}],
+    [{"id": "a", "factors": ["a", "a"]}],
+    [{"id": "a", "factors": ["a"]}, {"id": "a+b", "factors": ["a", "b"]},
+     {"id": "b", "factors": ["b"]}],
+])
+def test_relocation_suite_rejects_factor_inventory_substitution(cases):
+    def plan(names, **kwargs):
+        return {"cases": cases, "selected_count": len(cases), "all_candidates_selected": True}
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("invalid factor inventory executed an observer")
+
+    with pytest.raises(ValueError, match="plan inventory"):
+        na.relocation_suite(".", {
+            "entry": "tool.py", "files": {"tool.py": "tool.py", "data.txt": "data.txt"},
+            "factors": {"a": {"files": {"tool.py": "a.py"}},
+                        "b": {"files": {"data.txt": "b.txt"}}}},
+            planner=plan, probe=forbidden, command=None, run_bytes=None, build_env=None)
