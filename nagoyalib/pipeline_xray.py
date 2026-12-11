@@ -1,13 +1,14 @@
 """CI pipeline critical-path & slack-shadow X-ray for NagoyAction (stdlib only).
 
 Propagates earliest/latest timing waves through a job dependency DAG to expose
-critical-path bottleneck jobs (zero slack) and shadowed parallel jobs waiting
-behind them (positive slack).
+critical-path jobs (zero modeled slack) and jobs with scheduling flexibility
+(positive slack), not observed queue time.
 """
 
 from __future__ import annotations
 
 import math
+from graphlib import CycleError, TopologicalSorter
 from typing import Any, Dict, List
 
 
@@ -24,32 +25,26 @@ def pipeline_xray(jobs: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
         needs = spec.get("needs", [])
         if not isinstance(needs, list) or any(not isinstance(n, str) or n not in jobs for n in needs):
             raise ValueError(f"job {name!r} has unknown or invalid needs")
-        dur = spec.get("duration_s", 0.0)
-        if type(dur) not in (int, float) or not math.isfinite(float(dur)) or float(dur) < 0.0:
+        raw = spec.get("duration_s")
+        if type(raw) not in (int, float):
             raise ValueError(f"job {name!r} duration_s must be finite and nonnegative")
-        needs_map[name] = list(needs)
-        dur_map[name] = float(dur)
+        try:
+            dur = float(raw)
+        except OverflowError as error:
+            raise ValueError(f"job {name!r} duration_s must be finite and nonnegative") from error
+        if not math.isfinite(dur) or dur < 0.0:
+            raise ValueError(f"job {name!r} duration_s must be finite and nonnegative")
+        needs_map[name] = sorted(set(needs))
+        dur_map[name] = dur
 
-    # Topological sort (Kahn)
-    indeg = {n: len(needs_map[n]) for n in jobs}
+    try:
+        order = tuple(TopologicalSorter(dict(sorted(needs_map.items()))).static_order())
+    except CycleError as error:
+        raise ValueError("job dependency graph contains a cycle") from error
     dependents: Dict[str, List[str]] = {n: [] for n in jobs}
     for n, deps in needs_map.items():
         for d in deps:
             dependents[d].append(n)
-
-    queue = sorted(n for n, deg in indeg.items() if deg == 0)
-    order: List[str] = []
-    while queue:
-        cur = queue.pop(0)
-        order.append(cur)
-        for nxt in dependents[cur]:
-            indeg[nxt] -= 1
-            if indeg[nxt] == 0:
-                queue.append(nxt)
-        queue.sort()
-
-    if len(order) != len(jobs):
-        raise ValueError("job dependency graph contains a cycle")
 
     # Forward pass (earliest start / finish)
     es: Dict[str, float] = {}
@@ -58,6 +53,8 @@ def pipeline_xray(jobs: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
         start = max((ef[d] for d in needs_map[n]), default=0.0)
         es[n] = start
         ef[n] = start + dur_map[n]
+        if not math.isfinite(ef[n]):
+            raise ValueError(f"path duration through job {n!r} is not finite")
 
     total_duration = max(ef.values())
 

@@ -31,6 +31,25 @@ class PipelineXrayTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             pipeline_xray({"a": {"needs": ["b"], "duration_s": 1.0}, "b": {"needs": ["a"], "duration_s": 1.0}})
 
+    def test_missing_duration_is_not_an_observed_zero(self) -> None:
+        with self.assertRaisesRegex(ValueError, "duration_s"):
+            pipeline_xray({"unobserved": {}})
+        self.assertEqual(pipeline_xray({"observed": {"duration_s": 0}})["total_duration_s"], 0.0)
+
+    def test_rejects_numeric_overflow_before_emitting_a_report(self) -> None:
+        with self.assertRaisesRegex(ValueError, "duration_s"):
+            pipeline_xray({"a": {"duration_s": 10**1000}})
+        with self.assertRaisesRegex(ValueError, "path duration"):
+            pipeline_xray({"a": {"duration_s": 1e308},
+                           "b": {"needs": ["a"], "duration_s": 1e308}})
+
+    def test_job_and_edge_order_do_not_change_the_result(self) -> None:
+        jobs = {"a": {"duration_s": 4}, "b": {"duration_s": 9},
+                "c": {"duration_s": 1, "needs": ["a", "b"]}}
+        reordered = {**dict(reversed(list(jobs.items()))),
+                     "c": {"duration_s": 1, "needs": ["b", "a", "a"]}}
+        self.assertEqual(pipeline_xray(jobs), pipeline_xray(reordered))
+
 
 if __name__ == "__main__":
     unittest.main()
