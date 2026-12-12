@@ -4439,21 +4439,28 @@ def pytest_addoption(parser):
     parser.addoption("--localci-activate", action="store_true")
 
 
-def pytest_configure(config):
-    global _active_rng
-    raw = config.getoption("localci_seed")
+def pytest_cmdline_main(config):
+    # A non-None return short-circuits pytest's normal command-line main.
+    # Exit code 4 is pytest's documented usage error; no pytest import is needed.
     if config.getoption("localci_preserve_order"):
         repeat = config.getoption("localci_repeat")
         round_no = config.getoption("localci_round")
+        raw = config.getoption("localci_seed")
         try:
             int(raw)
             valid = repeat is not None and repeat >= 1 and round_no is not None and 1 <= round_no <= repeat
         except (TypeError, ValueError):
             valid = False
         if not valid:
-            from pytest import UsageError  # optional plugin runtime, not a CLI dependency
-            raise UsageError("--localci-preserve-order requires --localci-repeat >= 1, "
-                             "--localci-round within 1..repeat and an integer --localci-seed")
+            print("ERROR: --localci-preserve-order requires --localci-repeat >= 1, "
+                  "--localci-round within 1..repeat and an integer --localci-seed", file=sys.stderr)
+            return 4
+    return None
+
+
+def pytest_configure(config):
+    global _active_rng
+    raw = config.getoption("localci_seed")
     if path := config.getoption("localci_receipt"):
         config.pluginmanager.register(_PytestReceiptWriter(path), name="localci-receipt-writer")
     if raw is None or raw == "":
