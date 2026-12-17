@@ -2394,3 +2394,6 @@ def test_pattern_lane_uses_checked_suite_paths_and_pytest_options(tmp_path, monk
         return na.SimpleNamespace(returncode=5)
     monkeypatch.setattr(cli, "run_command", run)
     assert na.run_pytest_lane(tmp_path, "main", "result.xml") == 5
+    monkeypatch.setattr(cli, "run_command", lambda *a, **kw: na.SimpleNamespace(returncode=None))
+    with pytest.raises(na.LocalCIError, match="no observed exit status"):
+        na.run_pytest_lane(tmp_path, "main", "result.xml")

@@ -4521,7 +4521,10 @@ def run_pytest_lane(root, lane, junitxml):
     selection = ["-m", marker] if marker else []
     command = cli.pytest_command(quiet=True, tb=config.get("tb"), summary=config.get("summary", False),
                                  extra=[*selection, *targets, f"--junitxml={report}"])
-    return cli.run_command(command, cwd=root, capture=False).returncode
+    status = cli.run_command(command, cwd=root, capture=False).returncode
+    if status is None:
+        raise LocalCIError("pytest has no observed exit status")
+    return status
 
 
 def _localci_parser(prog: str | None = None) -> argparse.ArgumentParser:
