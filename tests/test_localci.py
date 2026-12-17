@@ -2342,12 +2342,12 @@ def test_pytest_lane_selection_and_fallback(tmp_path):
         ("false", '["ci","unknown"]', "main", []), ("false", "oops", "main", []),
         ("false", "[{}]", "main", []), ("false", "[]", "main", []),
     ):
-        assert na.pytest_lane_targets(tmp_path, config, full, selected, lane) == expected
+        assert na.lane_targets(tmp_path, config, full, selected, lane) == expected
     with pytest.raises(na.LocalCIError):
-        na.pytest_lane_targets(tmp_path, config, "false", "[]", "heavy")
+        na.lane_targets(tmp_path, config, "false", "[]", "heavy")
     (tmp_path / b).unlink()
     with pytest.raises(na.LocalCIError):
-        na.pytest_lane_targets(tmp_path, config, "true", "[]", "main")
+        na.lane_targets(tmp_path, config, "true", "[]", "main")
 
 
 def test_pytest_lane_interpreter_and_native_failure(tmp_path, monkeypatch):

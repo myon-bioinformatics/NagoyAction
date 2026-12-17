@@ -4469,7 +4469,7 @@ def run_resolve(root: Path, *, aoi_ref: str, env_file: Path | None, github_outpu
     return 0
 
 
-def pytest_lane_targets(root, config, run_all, selected, lane):
+def lane_targets(root, config, run_all, selected, lane):
     """Map change detection to files. Unknown selections run every test on the sole runner."""
     heavy = config.get("heavy", [])
     if lane not in ("main", "heavy") or (lane == "heavy" and (not heavy or run_all == "false")):
@@ -4504,7 +4504,7 @@ def run_pytest_lane(root, lane, junitxml):
     print("pytest interpreter:", sys.executable, sys.version, flush=True)
     if os.environ.get("UV_PYTHON") != f"{sys.version_info.major}.{sys.version_info.minor}":
         raise LocalCIError("UV_PYTHON does not match the running interpreter")
-    targets = pytest_lane_targets(root, config, os.environ.get("RUN_ALL"), os.environ.get("SELECTED_SUITES", ""), lane)
+    targets = lane_targets(root, config, os.environ.get("RUN_ALL"), os.environ.get("SELECTED_SUITES", ""), lane)
     report = root / junitxml
     report.parent.mkdir(parents=True, exist_ok=True)
     cli = load_cli_args()
