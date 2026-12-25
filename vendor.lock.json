@@ -202,7 +202,7 @@
     {
       "repository": "myon-bioinformatics/Ironmate",
       "ref": "main",
-      "commit": "4d96f13c0073b6f96be89c817e6c896c292920a4",
+      "commit": "ef628efd133b3fa49722acc97c532bdeb99787f7",
       "source": "LICENSE",
       "destination": "vendor/Ironmate-LICENSE",
       "blob_sha": "4ec4989b801bf1a3df6184d21f79e6e7ed5931f6",
